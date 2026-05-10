@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Fede Taxi 🚖</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0d0d1a;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    font-family: 'Courier New', monospace;
+    overflow: hidden;
+    touch-action: none;
+  }
+  #gameWrapper {
+    position: relative;
+    width: 360px;
+    height: 640px;
+    overflow: hidden;
+    border: 3px solid #f0c040;
+    border-radius: 8px;
+    box-shadow: 0 0 40px #f0c04066, 0 0 80px #f0c04022;
+  }
+  canvas { display: block; width: 360px; height: 640px; }
+
+  #hud {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    padding: 8px 10px;
+    pointer-events: none;
+    z-index: 10;
+    gap: 4px;
+  }
+  .hud-box {
+    background: rgba(0,0,0,0.75);
+    border: 1.5px solid #f0c040;
+    border-radius: 6px;
+    padding: 4px 7px;
+    color: #f0c040;
+    font-size: 11px;
+    font-weight: bold;
+    text-shadow: 0 0 8px #f0c040;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+  .hud-box.pink {
+    border-color: #ff60c0;
+    color: #ff60c0;
+    text-shadow: 0 0 8px #ff60c0;
+  }
+
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(10,10,30,0.93);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 20;
+    gap: 16px;
+    padding: 28px;
+  }
+  #overlay h1 {
+    font-size: 2.4rem;
+    color: #f0c040;
+    text-align: center;
+    text-shadow: 0 0 20px #f0c040aa;
+    line-height: 1.1;
+  }
+  #overlay .subtitle {
+    color: #fff;
+    font-size: 0.95rem;
+    text-align: center;
+    opacity: 0.85;
+    line-height: 1.6;
+  }
+  #overlay .score-display {
+    font-size: 1.4rem;
+    color: #f0c040;
+    text-shadow: 0 0 12px #f0c040;
+    text-align: center;
+    line-height: 1.9;
+  }
+  #btnStart {
+    margin-top: 8px;
+    padding: 14px 40px;
+    background: #f0c040;
+    color: #1a1a2e;
+    border: none;
+    border-radius: 8px;
+    font-size: 1.15rem;
+    font-family: 'Courier New', monospace;
+    font-weight: bold;
+    cursor: pointer;
+    letter-spacing: 2px;
+    box-shadow: 0 0 20px #f0c04088;
+    transition: transform .1s;
+  }
+  #btnStart:active { transform: scale(.95); }
+
+  #controls {
+    position: absolute;
+    bottom: 14px;
+    left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    padding: 0 20px;
+    z-index: 15;
+    pointer-events: none;
+  }
+  .ctrl-btn {
+    width: 80px; height: 80px;
+    background: rgba(240,192,64,0.15);
+    border: 2.5px solid #f0c040;
+    border-radius: 50%;
+    color: #f0c040;
+    font-size: 2rem;
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: all;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    cursor: pointer;
+    box-shadow: 0 0 12px #f0c04044;
+    transition: background .1s;
+  }
+  .ctrl-btn:active { background: rgba(240,192,64,0.4); }
+
+  #combo-popup {
+    position: absolute;
+    top: 42%; left: 50%;
+    transform: translate(-50%, -50%);
+    color: #f0c040;
+    font-size: 1.4rem;
+    font-weight: bold;
+    text-shadow: 0 0 16px #f0c040;
+    pointer-events: none;
+    z-index: 30;
+    opacity: 0;
+    text-align: center;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div id="gameWrapper">
+  <canvas id="gameCanvas" width="360" height="640"></canvas>
+
+  <div id="hud">
+    <div class="hud-box">💰 $<span id="score">0</span></div>
+    <div class="hud-box pink">💅 <span id="picked">0</span></div>
+    <div class="hud-box">⭐ x<span id="combo">1</span></div>
+    <div class="hud-box" id="livesBox">❤️❤️❤️</div>
+  </div>
+
+  <div id="combo-popup"></div>
+
+  <div id="controls">
+    <div class="ctrl-btn" id="btnLeft">◀</div>
+    <div class="ctrl-btn" id="btnRight">▶</div>
+  </div>
+
+  <div id="overlay">
+    <h1>🚖 FEDE<br>TAXI</h1>
+    <div class="subtitle">
+      ¡Pará donde están las travestis<br>
+      y ganate la platita! 💅✨<br><br>
+      Evitá los autos y peatones 🚗💨
+    </div>
+    <button id="btnStart">¡ARRANCAR!</button>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+const W = 360, H = 640;
+
+// ── Nombres y paletas de travestis ──────────────────────────────────── ~line 125
+const NOMBRES = [
+  'Sasha','Alexa','Estrella','Valentina','Brianna',
+  'Camila','Destiny','Isabella','Rocío','Ximena',
+  'Barbie','Kimberly','Mariana','Fernanda','Solange',
+  'Yasmin','Priscila','Lorena','Natasha','Zoe'
+];
+const PALETAS = [
+  { top:'#ff4dab', falda:'#c0006a', pelo:'#c820a0', piel:'#f5c5a0' },
+  { top:'#ff6060', falda:'#aa1040', pelo:'#800080', piel:'#f0b090' },
+  { top:'#a040ff', falda:'#6020aa', pelo:'#ff40ff', piel:'#f5c5a0' },
+  { top:'#40c0ff', falda:'#0060aa', pelo:'#ffcc00', piel:'#c8906a' },
+  { top:'#ff9020', falda:'#c04000', pelo:'#ff2060', piel:'#f5c5a0' },
+  { top:'#20e080', falda:'#006040', pelo:'#ff80c0', piel:'#d4a880' },
+];
+
+// ── Estado ──────────────────────────────────────────────────────────── ~line 140
+let state = 'idle';
+let score = 0, combo = 1, lives = 3, pickedCount = 0;
+let frameCount = 0, speed = 3, spawnRate = 90;
+
+// ── Carretera ───────────────────────────────────────────────────────── ~line 147
+const LANE_W = 100, LANE_START = 30;
+function laneX(l) { return LANE_START + l * LANE_W + LANE_W / 2; }
+
+let stripes = [];
+for (let i = 0; i < 12; i++) stripes.push({ y: i * 60 });
+
+// ── Player ──────────────────────────────────────────────────────────── ~line 154
+const player = { lane:1, x:laneX(1), y:H-160, w:48, h:80, targetX:laneX(1) };
+
+let clients=[], obstacles=[], particles=[];
+
+// ── Input ───────────────────────────────────────────────────────────── ~line 160
+let leftDown=false, rightDown=false, moveDelay=0;
+const btnLeft=document.getElementById('btnLeft');
+const btnRight=document.getElementById('btnRight');
+['touchstart','mousedown'].forEach(ev=>{
+  btnLeft.addEventListener(ev,  e=>{e.preventDefault();leftDown=true;},{passive:false});
+  btnRight.addEventListener(ev, e=>{e.preventDefault();rightDown=true;},{passive:false});
+});
+['touchend','mouseup','touchcancel'].forEach(ev=>{
+  btnLeft.addEventListener(ev,  ()=>leftDown=false);
+  btnRight.addEventListener(ev, ()=>rightDown=false);
+});
+document.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')leftDown=true;if(e.key==='ArrowRight')rightDown=true;});
+document.addEventListener('keyup',  e=>{if(e.key==='ArrowLeft')leftDown=false;if(e.key==='ArrowRight')rightDown=false;});
+
+// ── DOM refs ────────────────────────────────────────────────────────── ~line 174
+const scoreEl=document.getElementById('score');
+const pickedEl=document.getElementById('picked');
+const comboEl=document.getElementById('combo');
+const livesEl=document.getElementById('livesBox');
+const overlay=document.getElementById('overlay');
+const comboPopup=document.getElementById('combo-popup');
+
+document.getElementById('btnStart').addEventListener('click',    startGame);
+document.getElementById('btnStart').addEventListener('touchend', e=>{e.preventDefault();startGame();});
+
+// ── startGame ───────────────────────────────────────────────────────── ~line 184
+function startGame(){
+  score=0;combo=1;lives=3;pickedCount=0;
+  frameCount=0;speed=3;spawnRate=90;
+  clients=[];obstacles=[];particles=[];
+  player.lane=1;player.x=laneX(1);player.targetX=laneX(1);
+  moveDelay=0;
+  overlay.style.display='none';
+  state='playing';
+  updateHUD();
+}
+function updateHUD(){
+  scoreEl.textContent=score;
+  comboEl.textContent=combo;
+  pickedEl.textContent=pickedCount;
+  livesEl.textContent='❤️'.repeat(Math.max(0,lives))||'💔';
+}
+
+// ── showGameOver ────────────────────────────────────────────────────── ~line 200
+function showGameOver(){
+  state='dead';
+  overlay.style.display='flex';
+  overlay.innerHTML=`
+    <h1>💀 SE ACABÓ<br>EL TAXI</h1>
+    <div class="subtitle">Fede chocó demasiado 😔</div>
+    <div class="score-display">
+      💰 $${score}<br>
+      💅 ${pickedCount} travesti${pickedCount===1?'':'s'} levantada${pickedCount===1?'':'s'}
+    </div>
+    <button id="btnStart" style="margin-top:8px;padding:14px 40px;background:#f0c040;color:#1a1a2e;border:none;border-radius:8px;font-size:1.1rem;font-family:'Courier New',monospace;font-weight:bold;cursor:pointer;letter-spacing:2px;box-shadow:0 0 20px #f0c04088;">REVANCHA 🚖</button>
+  `;
+  document.getElementById('btnStart').addEventListener('click',    startGame);
+  document.getElementById('btnStart').addEventListener('touchend', e=>{e.preventDefault();startGame();});
+}
+
+// ── Spawn ────────────────────────────────────────────────────────────── ~line 218
+function spawnClient(){
+  const lane=Math.floor(Math.random()*3);
+  clients.push({
+    lane, x:laneX(lane), y:-90,
+    w:30, h:80,
+    picked:false,
+    nombre: NOMBRES[Math.floor(Math.random()*NOMBRES.length)],
+    paleta: PALETAS[Math.floor(Math.random()*PALETAS.length)],
+    escala: 0.88 + Math.random()*0.22,
+    anim:   Math.random()*Math.PI*2
+  });
+}
+function spawnObstacle(){
+  const lane=Math.floor(Math.random()*3);
+  const type=Math.random()<0.55?'car':'person';
+  obstacles.push({lane,x:laneX(lane),y:-90,w:type==='car'?44:24,h:type==='car'?72:44,type,anim:Math.random()*Math.PI*2});
+}
+
+// ── Partículas ───────────────────────────────────────────────────────── ~line 235
+function burst(x,y,color,count=14){
+  for(let i=0;i<count;i++){
+    const a=Math.random()*Math.PI*2, s=1.5+Math.random()*3.5;
+    particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:1,decay:0.025+Math.random()*0.03,r:2+Math.random()*5,color});
+  }
+}
+
+// ── Popup ────────────────────────────────────────────────────────────── ~line 243
+let comboTimeout=null;
+function showCombo(txt,color='#f0c040'){
+  comboPopup.textContent=txt;
+  comboPopup.style.color=color;
+  comboPopup.style.opacity='1';
+  if(comboTimeout)clearTimeout(comboTimeout);
+  comboTimeout=setTimeout(()=>comboPopup.style.opacity='0',950);
+}
+
+// ── Utils ────────────────────────────────────────────────────────────── ~line 253
+function roundRect(cx,cy,cw,ch,r){
+  ctx.beginPath();
+  ctx.moveTo(cx+r,cy);ctx.lineTo(cx+cw-r,cy);ctx.quadraticCurveTo(cx+cw,cy,cx+cw,cy+r);
+  ctx.lineTo(cx+cw,cy+ch-r);ctx.quadraticCurveTo(cx+cw,cy+ch,cx+cw-r,cy+ch);
+  ctx.lineTo(cx+r,cy+ch);ctx.quadraticCurveTo(cx,cy+ch,cx,cy+ch-r);
+  ctx.lineTo(cx,cy+r);ctx.quadraticCurveTo(cx,cy,cx+r,cy);
+  ctx.closePath();
+}
+
+// ══════════════════════════════════════════════════════════════════════
+//  DRAW — Carretera
+// ══════════════════════════════════════════════════════════════════════
+// ~line 265
+function drawRoad(){
+  ctx.fillStyle='#252535';
+  ctx.fillRect(LANE_START-5,0,LANE_W*3+10,H);
+  ctx.fillStyle='#f0c040';
+  ctx.fillRect(LANE_START-9,0,7,H);
+  ctx.fillRect(LANE_START+LANE_W*3+2,0,7,H);
+  ctx.strokeStyle='rgba(255,255,255,0.18)';
+  ctx.lineWidth=3;ctx.setLineDash([28,22]);
+  for(let i=1;i<3;i++){ctx.beginPath();ctx.moveTo(LANE_START+i*LANE_W,0);ctx.lineTo(LANE_START+i*LANE_W,H);ctx.stroke();}
+  ctx.setLineDash([]);
+  const gl=ctx.createLinearGradient(0,0,LANE_START-14,0);
+  gl.addColorStop(0,'#0d0d1a');gl.addColorStop(1,'#1a1a2e');
+  ctx.fillStyle=gl;ctx.fillRect(0,0,LANE_START-14,H);
+  const re=LANE_START+LANE_W*3+9;
+  const gr=ctx.createLinearGradient(re,0,W,0);
+  gr.addColorStop(0,'#1a1a2e');gr.addColorStop(1,'#0d0d1a');
+  ctx.fillStyle=gr;ctx.fillRect(re,0,W-re,H);
+}
+
+// ── Edificios ────────────────────────────────────────────────────────── ~line 283
+const BLDS=[{x:0,w:20,h:140},{x:22,w:16,h:220},{x:0,w:12,h:90}];
+function drawBuildings(){
+  BLDS.forEach(b=>{
+    ctx.fillStyle='#16162a';
+    ctx.fillRect(b.x,H-b.h,b.w,b.h);
+    ctx.fillStyle='rgba(255,200,60,0.28)';
+    for(let wy=H-b.h+10;wy<H-16;wy+=16)
+      for(let wx=b.x+3;wx<b.x+b.w-3;wx+=7)ctx.fillRect(wx,wy,4,5);
+    const rx=W-(b.x+b.w);
+    ctx.fillStyle='#16162a';ctx.fillRect(rx,H-b.h,b.w,b.h);
+    ctx.fillStyle='rgba(255,200,60,0.28)';
+    for(let wy=H-b.h+10;wy<H-16;wy+=16)
+      for(let wx=rx+3;wx<rx+b.w-3;wx+=7)ctx.fillRect(wx,wy,4,5);
+  });
+}
+
+// ── Auto de Fede ─────────────────────────────────────────────────────── ~line 297
+function drawPlayer(x,y){
+  const pw=player.w,ph=player.h,px=x-pw/2,py=y-ph/2;
+  ctx.fillStyle='rgba(0,0,0,0.3)';
+  ctx.beginPath();ctx.ellipse(x,py+ph+5,pw*0.42,9,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#f0f0f0';roundRect(px+3,py+18,pw-6,ph-26,10);ctx.fill();
+  ctx.fillStyle='#e0e0e0';roundRect(px+7,py+4,pw-14,32,7);ctx.fill();
+  ctx.fillStyle='rgba(20,50,120,0.65)';roundRect(px+10,py+6,pw-20,24,5);ctx.fill();
+  ctx.fillStyle='#f0c040';ctx.fillRect(px+3,py+30,pw-6,7);
+  ctx.fillStyle='#f0c040';roundRect(x-18,py-4,36,12,4);ctx.fill();
+  ctx.fillStyle='#1a1a2e';ctx.font='bold 7px Courier New';ctx.textAlign='center';ctx.fillText('FEDE TAXI',x,py+5);
+  ctx.fillStyle='#ff3030';
+  ctx.beginPath();ctx.ellipse(px+8,py+7,5,3,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.ellipse(px+pw-8,py+7,5,3,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#fffacc';
+  ctx.beginPath();ctx.ellipse(px+9,py+ph-10,6,4,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.ellipse(px+pw-9,py+ph-10,6,4,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#999';ctx.fillRect(px+10,py+ph-16,pw-20,4);
+}
+
+// ══════════════════════════════════════════════════════════════════════
+//  DRAW — Travesti mejorada
+//  Figura completa: tacos, piernas largas, curvas, peluca dramática,
+//  maquillaje, aretes, brazo levantado llamando al taxi
+// ══════════════════════════════════════════════════════════════════════
+// ~line 320
+function drawTravesti(c){
+  const x=c.x, baseY=c.y;
+  const S=c.escala;
+  const t=frameCount*0.06;
+  const bounce=Math.sin(t+c.anim)*3;
+  const hip=Math.sin(t*0.8+c.anim)*2.5;
+  const p=c.paleta;
+
+  ctx.save();
+  ctx.translate(x, baseY+bounce);
+
+  // SOMBRA
+  ctx.fillStyle='rgba(0,0,0,0.22)';
+  ctx.beginPath();ctx.ellipse(0,42*S,14*S,5*S,0,0,Math.PI*2);ctx.fill();
+
+  // PIERNAS largas (con medias)
+  ctx.fillStyle='#222';  // medias negras
+  ctx.fillRect(-9*S,4*S+hip,7*S,30*S);
+  ctx.fillRect(2*S,4*S-hip,7*S,30*S);
+  // piel por encima de la media (muslo)
+  ctx.fillStyle=p.piel;
+  ctx.fillRect(-9*S,4*S+hip,7*S,10*S);
+  ctx.fillRect(2*S,4*S-hip,7*S,10*S);
+
+  // ZAPATOS de taco alto
+  ctx.fillStyle='#111';
+  ctx.fillRect(-12*S,32*S,10*S,6*S);  // plataforma izq
+  ctx.fillRect(2*S,32*S,10*S,6*S);    // plataforma der
+  ctx.fillStyle=p.top;
+  ctx.fillRect(-7*S,36*S,3*S,10*S);   // taco fino izq
+  ctx.fillRect(4*S,36*S,3*S,10*S);    // taco fino der
+  // brillo zapato
+  ctx.fillStyle='rgba(255,255,255,0.25)';
+  ctx.fillRect(-12*S,32*S,4*S,3*S);
+  ctx.fillRect(8*S,32*S,4*S,3*S);
+
+  // MINIFALDA brillante
+  ctx.fillStyle=p.falda;
+  ctx.beginPath();
+  ctx.moveTo(-14*S,4*S);
+  ctx.quadraticCurveTo(-16*S,-2*S,0,-5*S);
+  ctx.quadraticCurveTo(16*S,-2*S,14*S,4*S);
+  ctx.lineTo(12*S,15*S);
+  ctx.quadraticCurveTo(0,19*S,-12*S,15*S);
+  ctx.closePath();ctx.fill();
+  // brillo falda
+  ctx.fillStyle='rgba(255,255,255,0.18)';
+  ctx.beginPath();ctx.moveTo(-7*S,-3*S);ctx.lineTo(0,-7*S);ctx.lineTo(7*S,-3*S);ctx.lineTo(4*S,2*S);ctx.lineTo(-4*S,2*S);ctx.closePath();ctx.fill();
+
+  // TOP / corpiño ajustado
+  ctx.fillStyle=p.top;
+  ctx.beginPath();
+  ctx.moveTo(-12*S,-5*S);
+  ctx.quadraticCurveTo(-14*S,-15*S,-9*S,-21*S);
+  ctx.lineTo(9*S,-21*S);
+  ctx.quadraticCurveTo(14*S,-15*S,12*S,-5*S);
+  ctx.closePath();ctx.fill();
+  // escote V
+  ctx.fillStyle=p.piel;
+  ctx.beginPath();ctx.moveTo(-3*S,-21*S);ctx.lineTo(0,-14*S);ctx.lineTo(3*S,-21*S);ctx.closePath();ctx.fill();
+
+  // CURVAS pecho
+  ctx.fillStyle=p.piel;
+  ctx.beginPath();ctx.ellipse(-7*S,-19*S,6*S,4.5*S,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.ellipse(7*S,-19*S,6*S,4.5*S,0,0,Math.PI*2);ctx.fill();
+  // brillo pecho
+  ctx.fillStyle='rgba(255,255,255,0.22)';
+  ctx.beginPath();ctx.ellipse(-7*S,-21*S,3*S,2*S,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.ellipse(7*S,-21*S,3*S,2*S,0,0,Math.PI*2);ctx.fill();
+
+  // BRAZO izquierdo relajado
+  ctx.fillStyle=p.piel;
+  ctx.beginPath();
+  ctx.moveTo(-12*S,-18*S);ctx.quadraticCurveTo(-21*S,-13*S,-19*S,-4*S);
+  ctx.lineTo(-15*S,-3*S);ctx.quadraticCurveTo(-17*S,-13*S,-8*S,-16*S);
+  ctx.closePath();ctx.fill();
+  // mano izq
+  ctx.beginPath();ctx.arc(-18*S,-4*S,3.5*S,0,Math.PI*2);ctx.fill();
+
+  // BRAZO derecho levantado (llamando al taxi)
+  ctx.fillStyle=p.piel;
+  ctx.beginPath();
+  ctx.moveTo(12*S,-18*S);ctx.quadraticCurveTo(24*S,-28*S,22*S,-40*S);
+  ctx.lineTo(18*S,-40*S);ctx.quadraticCurveTo(20*S,-28*S,8*S,-16*S);
+  ctx.closePath();ctx.fill();
+  // mano der con dedos
+  ctx.beginPath();ctx.arc(20*S,-42*S,4.5*S,0,Math.PI*2);ctx.fill();
+  // deditos
+  for(let d=0;d<4;d++){
+    ctx.beginPath();
+    ctx.ellipse((17+d*2)*S,-47*S,1.2*S,3*S,-0.3,0,Math.PI*2);
+    ctx.fill();
+  }
+
+  // CUELLO
+  ctx.fillStyle=p.piel;
+  ctx.fillRect(-4*S,-28*S,8*S,9*S);
+
+  // CABEZA
+  ctx.fillStyle=p.piel;
+  ctx.beginPath();ctx.ellipse(0,-37*S,10*S,11.5*S,0,0,Math.PI*2);ctx.fill();
+
+  // PELUCA VOLUMINOSA larga
+  ctx.fillStyle=p.pelo;
+  // caída izquierda
+  ctx.beginPath();
+  ctx.moveTo(-11*S,-46*S);
+  ctx.quadraticCurveTo(-20*S,-38*S,-18*S,-18*S);
+  ctx.lineTo(-13*S,-16*S);ctx.lineTo(-10*S,-28*S);
+  ctx.closePath();ctx.fill();
+  // caída derecha
+  ctx.beginPath();
+  ctx.moveTo(11*S,-46*S);
+  ctx.quadraticCurveTo(20*S,-38*S,18*S,-18*S);
+  ctx.lineTo(13*S,-16*S);ctx.lineTo(10*S,-28*S);
+  ctx.closePath();ctx.fill();
+  // cúpula superior
+  ctx.beginPath();ctx.ellipse(0,-46*S,13*S,9*S,0,0,Math.PI*2);ctx.fill();
+  ctx.fillRect(-13*S,-54*S,26*S,12*S);
+  // flequillo / mechón frontal
+  ctx.beginPath();ctx.ellipse(-4*S,-48*S,5*S,3*S,0.4,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.ellipse(4*S,-48*S,5*S,3*S,-0.4,0,Math.PI*2);ctx.fill();
+  // brillo del pelo
+  ctx.fillStyle='rgba(255,255,255,0.28)';
+  ctx.beginPath();ctx.ellipse(-4*S,-50*S,2.5*S,5*S,-0.25,0,Math.PI*2);ctx.fill();
+
+  // MAQUILLAJE — sombra de ojos
+  ctx.fillStyle='rgba(100,0,120,0.55)';
+  ctx.fillRect(-9*S,-41.5*S,8*S,4*S);
+  ctx.fillRect(1*S,-41.5*S,8*S,4*S);
+  // ojos blancos
+  ctx.fillStyle='#fff';
+  ctx.beginPath();ctx.ellipse(-5.5*S,-40*S,3.8*S,2.8*S,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.ellipse(5.5*S,-40*S,3.8*S,2.8*S,0,0,Math.PI*2);ctx.fill();
+  // iris
+  ctx.fillStyle='#3a1a60';
+  ctx.beginPath();ctx.arc(-5.5*S,-40*S,2*S,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(5.5*S,-40*S,2*S,0,Math.PI*2);ctx.fill();
+  // pupila
+  ctx.fillStyle='#000';
+  ctx.beginPath();ctx.arc(-5.5*S,-40*S,1*S,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(5.5*S,-40*S,1*S,0,Math.PI*2);ctx.fill();
+  // brillo ojo
+  ctx.fillStyle='#fff';
+  ctx.beginPath();ctx.arc(-4.5*S,-41*S,0.8*S,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(6.5*S,-41*S,0.8*S,0,Math.PI*2);ctx.fill();
+  // pestañas postizas
+  ctx.strokeStyle='#111';ctx.lineWidth=1.2*S;
+  for(let i=0;i<5;i++){
+    ctx.beginPath();ctx.moveTo((-9+i*2)*S,-38.5*S);ctx.lineTo((-10+i*2.2)*S,-35.5*S);ctx.stroke();
+    ctx.beginPath();ctx.moveTo((1+i*2)*S,-38.5*S);ctx.lineTo((0+i*2.2)*S,-35.5*S);ctx.stroke();
+  }
+  // cejas finas arqueadas
+  ctx.strokeStyle='#111';ctx.lineWidth=1.5*S;
+  ctx.beginPath();ctx.moveTo(-9*S,-43*S);ctx.quadraticCurveTo(-5*S,-45*S,-2*S,-43*S);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(9*S,-43*S);ctx.quadraticCurveTo(5*S,-45*S,2*S,-43*S);ctx.stroke();
+  // nariz pequeña
+  ctx.strokeStyle='rgba(160,80,60,0.4)';ctx.lineWidth=1*S;
+  ctx.beginPath();ctx.moveTo(-1.5*S,-35*S);ctx.quadraticCurveTo(-3*S,-33*S,-2*S,-32*S);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(1.5*S,-35*S);ctx.quadraticCurveTo(3*S,-33*S,2*S,-32*S);ctx.stroke();
+  // LABIOS gruesos
+  ctx.fillStyle='#ff1060';
+  ctx.beginPath();
+  ctx.moveTo(-6*S,-30*S);ctx.quadraticCurveTo(0,-26*S,6*S,-30*S);ctx.quadraticCurveTo(0,-24*S,-6*S,-30*S);
+  ctx.closePath();ctx.fill();
+  // arco de cupido
+  ctx.fillStyle='#ff4488';
+  ctx.beginPath();ctx.moveTo(-3*S,-31*S);ctx.quadraticCurveTo(0,-29*S,3*S,-31*S);ctx.lineTo(0,-29.5*S);ctx.closePath();ctx.fill();
+  // brillo labios
+  ctx.fillStyle='rgba(255,255,255,0.35)';
+  ctx.beginPath();ctx.ellipse(-1.5*S,-29.5*S,2.5*S,1.2*S,0,0,Math.PI*2);ctx.fill();
+
+  // ARETES colgantes dorados
+  ctx.fillStyle='#f0c040';
+  ctx.beginPath();ctx.arc(-11.5*S,-36*S,2.5*S,0,Math.PI*2);ctx.fill();
+  ctx.fillRect(-12*S,-33.5*S,1.5*S,7*S);
+  ctx.beginPath();ctx.arc(-11.5*S,-26.5*S,2*S,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(11.5*S,-36*S,2.5*S,0,Math.PI*2);ctx.fill();
+  ctx.fillRect(10.5*S,-33.5*S,1.5*S,7*S);
+  ctx.beginPath();ctx.arc(11.5*S,-26.5*S,2*S,0,Math.PI*2);ctx.fill();
+
+  ctx.restore();
+
+  // ETIQUETA "TRAVESTI" sobre la figura
+  ctx.save();
+  ctx.textAlign='center';
+  const labelY = baseY + bounce - 56*S - 18;
+  ctx.font=`bold ${Math.round(7.5*S)}px Courier New`;
+  const lW=ctx.measureText('TRAVESTI').width+10;
+  ctx.fillStyle='rgba(160,0,90,0.88)';
+  roundRect(x-lW/2, labelY, lW, 13, 3);ctx.fill();
+  ctx.fillStyle='#fff';
+  ctx.fillText('TRAVESTI', x, labelY+9.5);
+
+  // NOMBRE debajo del letrero
+  ctx.font=`bold ${Math.round(9*S)}px Courier New`;
+  const nW=ctx.measureText(c.nombre).width+12;
+  ctx.fillStyle='rgba(80,0,50,0.85)';
+  roundRect(x-nW/2, labelY+16, nW, 15, 3);ctx.fill();
+  ctx.fillStyle='#ffccee';
+  ctx.fillText(c.nombre, x, labelY+27);
+  ctx.restore();
+}
+
+// ── Obstáculos ───────────────────────────────────────────────────────── ~line 475
+const OBS_COLORS=['#cc2222','#224488','#228844','#886622','#224422'];
+function drawObsCar(o){
+  const x=o.x,y=o.y,pw=o.w,ph=o.h;
+  ctx.fillStyle='rgba(0,0,0,0.28)';
+  ctx.beginPath();ctx.ellipse(x,y+ph/2+5,pw*0.43,9,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=OBS_COLORS[Math.floor(o.anim*3)%OBS_COLORS.length];
+  roundRect(x-pw/2+3,y-ph/2+14,pw-6,ph-22,8);ctx.fill();
+  ctx.fillStyle='rgba(0,0,0,0.2)';
+  roundRect(x-pw/2+6,y-ph/2+2,pw-12,30,6);ctx.fill();
+  ctx.fillStyle='rgba(20,50,120,0.6)';
+  roundRect(x-pw/2+9,y-ph/2+4,pw-18,22,4);ctx.fill();
+  ctx.fillStyle='#ffff88';
+  ctx.beginPath();ctx.ellipse(x-pw/2+8,y+ph/2-10,5,3,0,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.ellipse(x+pw/2-8,y+ph/2-10,5,3,0,0,Math.PI*2);ctx.fill();
+}
+function drawObsPerson(o){
+  const x=o.x,y=o.y,b=Math.sin(frameCount*0.12+o.anim)*2.5;
+  ctx.fillStyle='rgba(0,0,0,0.2)';
+  ctx.beginPath();ctx.ellipse(x,y+20+b,8,4,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#3a3a6a';ctx.fillRect(x-6,y+2+b,5,14);ctx.fillRect(x+1,y+2+b,5,14);
+  ctx.fillStyle='#4488dd';ctx.fillRect(x-8,y-12+b,16,16);
+  ctx.fillStyle='#f5c5a0';ctx.beginPath();ctx.arc(x,y-20+b,8,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#333';
+  ctx.beginPath();ctx.arc(x-3,y-22+b,1.5,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(x+3,y-22+b,1.5,0,Math.PI*2);ctx.fill();
+  ctx.strokeStyle='#333';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.arc(x,y-17+b,3,0,Math.PI);ctx.stroke();
+  ctx.font='11px serif';ctx.textAlign='center';ctx.fillText('😱',x,y-32+b);
+}
+
+// ── Colisión ────────────────────────────────────────────────────────── ~line 505
+function collide(ax,ay,aw,ah,bx,by,bw,bh){
+  return Math.abs(ax-bx)<(aw+bw)/2&&Math.abs(ay-by)<(ah+bh)/2;
+}
+
+// ══════════════════════════════════════════════════════════════════════
+//  UPDATE
+// ══════════════════════════════════════════════════════════════════════
+// ~line 512
+function update(){
+  if(state!=='playing')return;
+  frameCount++;
+
+  if(frameCount%280===0){speed+=0.3;spawnRate=Math.max(38,spawnRate-5);}
+
+  stripes.forEach(s=>s.y=(s.y+speed*1.4)%60);
+
+  if(moveDelay>0)moveDelay--;
+  else{
+    if(leftDown&&player.lane>0){player.lane--;player.targetX=laneX(player.lane);moveDelay=16;}
+    if(rightDown&&player.lane<2){player.lane++;player.targetX=laneX(player.lane);moveDelay=16;}
+  }
+  player.x+=(player.targetX-player.x)*0.22;
+
+  if(frameCount%spawnRate===0)spawnClient();
+  if(frameCount%Math.floor(spawnRate*0.65)===0)spawnObstacle();
+
+  // Clientes
+  clients.forEach(c=>c.y+=speed*0.78);
+  clients=clients.filter(c=>{
+    if(!c.picked&&collide(player.x,player.y,player.w*0.65,player.h*0.55,c.x,c.y,22,48)){
+      c.picked=true;
+      pickedCount++;
+      const earn=50*combo;
+      score+=earn;
+      combo=Math.min(combo+1,10);
+      updateHUD();
+      burst(c.x,c.y,'#ff80c0',16);
+      burst(c.x,c.y,'#f0c040',10);
+      burst(c.x,c.y,'#fff',5);
+      const msgs=[
+        `¡Subió ${c.nombre}! 💅`,
+        `¡Dale ${c.nombre}! 🌟`,
+        `¡Combo! 🔥`,
+        `¡Platita! 💰`,
+        `¡Sos un capo! ⭐`
+      ];
+      showCombo(`+$${earn} ${msgs[Math.floor(Math.random()*msgs.length)]}`, '#ff80c0');
+      return false;
+    }
+    if(c.y>H+70){combo=1;comboEl.textContent=combo;return false;}
+    return !c.picked;
+  });
+
+  // Obstáculos
+  obstacles.forEach(o=>o.y+=speed*1.1);
+  obstacles=obstacles.filter(o=>{
+    if(collide(player.x,player.y,player.w*0.62,player.h*0.5,o.x,o.y,o.w*0.7,o.h*0.6)){
+      lives--;
+      combo=1;
+      updateHUD();
+      burst(player.x,player.y,'#ff3333',22);
+      showCombo('¡CRASH! 💥','#ff4444');
+      if(lives<=0)setTimeout(showGameOver,600);
+      return false;
+    }
+    return o.y<H+70;
+  });
+
+  // Partículas
+  particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vy+=0.09;p.life-=p.decay;});
+  particles=particles.filter(p=>p.life>0);
+}
+
+// ══════════════════════════════════════════════════════════════════════
+//  DRAW
+// ══════════════════════════════════════════════════════════════════════
+// ~line 567
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#0d0d1a';ctx.fillRect(0,0,W,H);
+  drawBuildings();
+  drawRoad();
+  stripes.forEach(s=>{
+    ctx.fillStyle='rgba(255,255,255,0.15)';
+    for(let l=0;l<2;l++){
+      const rx=LANE_START+(l+1)*LANE_W-2;
+      ctx.fillRect(rx-1,s.y-28,3,20);
+    }
+  });
+  clients.forEach(c=>drawTravesti(c));
+  obstacles.forEach(o=>o.type==='car'?drawObsCar(o):drawObsPerson(o));
+  drawPlayer(player.x,player.y);
+  particles.forEach(p=>{
+    ctx.globalAlpha=p.life;
+    ctx.fillStyle=p.color;
+    ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();
+  });
+  ctx.globalAlpha=1;
+}
+
+// ── Loop ─────────────────────────────────────────────────────────────── ~line 587
+function loop(){update();draw();requestAnimationFrame(loop);}
+loop();
+</script>
+</body>
+</html>
